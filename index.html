@@ -296,6 +296,13 @@ td.ac{width:56px;text-align:right}
 .lapis:hover{border-color:var(--ink-2);color:var(--ink)}
 .lapis.on{width:auto;padding:0 10px;background:var(--ink);border-color:var(--ink);color:#fff}
 .lapis:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.dia-t{font-size:17px;margin:28px 0 10px}
+.dias>.dia-t:first-child{margin-top:4px}
+.dia-t span{color:var(--muted);font-weight:400;margin-left:6px}
+.dia-t.atr{color:var(--wine)}
+@media (min-width:761px){.dias table{table-layout:fixed}
+  .dias th:nth-child(1){width:64px}.dias th:nth-child(2){width:24%}.dias th:nth-child(3){width:118px}
+  .dias th:nth-child(4){width:150px}.dias th:nth-child(5){width:150px}.dias th:nth-child(7){width:64px}}
 .cc{display:inline-flex;align-items:center;gap:10px}
 .chk-b{font:inherit;cursor:pointer;border:0;background:none;padding:4px;border-radius:8px;line-height:0}
 .chk-b:hover .check{box-shadow:inset 0 0 0 1.5px var(--wine)}
@@ -456,8 +463,18 @@ function demandasTodas(){const eds=Calendario.edicoes();
 let LINHAS=[];   // linhas desenhadas na tabela (os botões apontam pelo índice)
 const EDITANDO=new Set();   // linhas com o lápis ligado (chave: linha|nome original)
 const chaveDem=r=>r.linha+"|"+r.orig;
+const PEND=new Map();   // o que foi mudado com o lápis ligado e ainda não gravado (grava no OK)
 const LAPIS='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>';
 const sel=(campo,i,lista,v,vazio)=>`<select class="ed" data-ed="${campo}" data-i="${i}" aria-label="${campo==="prioridade"?"Prioridade":"Status"}">${!v&&vazio?`<option value="" selected disabled>${vazio}</option>`:""}${v&&!lista.includes(v)?`<option selected>${esc(v)}</option>`:""}${lista.map(x=>`<option${x===v?" selected":""}>${esc(x)}</option>`).join("")}</select>`;
+const SEMANA=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+function diaRot(d,t){if(!d)return["Sem prazo",""];if(d<t)return["Atrasadas",""];
+  const am=new Date(t+"T12:00:00");am.setDate(am.getDate()+1);const amanha=am.toISOString().slice(0,10);
+  const sub=fmt(d);if(d===t)return["Hoje",sub];if(d===amanha)return["Amanhã",sub];return[SEMANA[new Date(d+"T12:00:00").getDay()],sub]}
+// as linhas já vêm em ordem de prazo; cada dia vira uma tabela com título
+function porDia(rows,t,head,trs){const g=[];rows.forEach((r,i)=>{const d=r[3]?r[3].slice(0,10):"",k=!d?"~":d<t?"0":d;
+    const u=g[g.length-1];if(u&&u.k===k)u.trs.push(trs[i]);else g.push({k,rot:diaRot(d,t),trs:[trs[i]]})});
+  const sp=g.findIndex(x=>x.k==="~");if(sp>-1)g.push(g.splice(sp,1)[0]);
+  return `<div class="dias">${g.map(x=>`<h2 class="dia-t${x.k==="0"?" atr":""}">${x.rot[0]}${x.rot[1]?` <span>${x.rot[1]}</span>`:""}</h2>`+card(head,x.trs.join(""))).join("")}</div>`}
 const R={
  demandas(){
   const t=today(),todas=demandasTodas(); const open=todas.filter(r=>!r[0]&&r[4]!=="Entregue");
@@ -479,19 +496,19 @@ const R={
    <div class="stat"><b>${D.concluidos.length+todas.length-open.length}</b><span>Concluídas</span></div></div>
    ${pend.length?`<section class="sols" aria-labelledby="sols-t"><h2 id="sols-t">Enviadas pelo site</h2><p class="lead">Novas, aguardando aceite. A aceita vai na hora para as demandas abaixo; se for publicação, entra no cronograma na próxima atualização automática.</p><div class="sol-l">${pend.map(s=>`<div class="sol"><button type="button" class="sol-b" data-sol="${esc(s.id)}"><b>${esc(s.titulo)}</b><span>${esc(s.tipo)} · ${esc(s.marca)} · prazo ${fmt(String(s.prazo).slice(0,10))}${s.data_publicacao?` · publicação ${fmt(String(s.data_publicacao).slice(0,10))}`:""}</span><span>Pedido por ${esc(s.criado_por)}</span></button>${acao(s)}</div>`).join("")}</div></section>`:""}
    <p class="lead">Ordenadas por prazo. Ao concluir, a demanda vai para Concluídos.</p>`+
-   card(["Feito","Demanda","Prioridade","Prazo","Status","Observações"].concat(gestor?['<span class="sr">Editar</span>']:[]),(LINHAS=rows).map((r,i)=>{
+   porDia(rows,t,["Feito","Demanda","Prioridade","Prazo","Status","Observações"].concat(gestor?['<span class="sr">Editar</span>']:[]),(LINHAS=rows).map((r,i)=>{
      r.sol=solDe(r);
      const done=r[0]||r[4]==="Entregue"; const d=r[3]?r[3].slice(0,10):""; const lt=!done&&d&&d<t; const hj=!done&&d===t;
      const pode=gestor&&r.linha!==undefined;   // só para quem decide (a provisória tem linha 0)
-     const ed=pode&&EDITANDO.has(chaveDem(r));   // campos viram editáveis só com o lápis ligado
+     const ed=pode&&EDITANDO.has(chaveDem(r)), pv=PEND.get(chaveDem(r))||{};   // campos viram editáveis só com o lápis ligado
      const lapis=pode?`<button type="button" class="lapis${ed?" on":""}" data-lapis="${i}" aria-pressed="${ed}" aria-label="${ed?"Terminar a edição":"Editar prioridade, prazo e status"}: ${esc(r[1])}" title="${ed?"Terminar a edição":"Editar prioridade, prazo e status"}">${ed?"OK":LAPIS}</button>`:"";
      const feito=pode?`<button type="button" class="chk-b" data-acoes="${i}" aria-label="Concluir, editar ou excluir: ${esc(r[1])}">${box(r[0])}</button>`:box(done);
-     const pri=ed?sel("prioridade",i,["Alta","Média","Baixa"],r[2],"Definir"):pill("p-"+r[2],r[2]);
+     const pri=ed?sel("prioridade",i,["Alta","Média","Baixa"],pv.prioridade||r[2],"Definir"):pill("p-"+r[2],r[2]);
      // prazo como etiqueta, no mesmo visual de Prioridade e Status
-     const prazo=ed?`<input type="date" class="ed" data-ed="prazo" data-i="${i}" value="${esc(d)}" aria-label="Prazo">`
+     const prazo=ed?`<input type="date" class="ed" data-ed="prazo" data-i="${i}" value="${esc(pv.prazo||d)}" aria-label="Prazo">`
        :!d?"":hj?pill("pz pz-hoje","Hoje"):lt?pill("pz pz-atr",`${fmt(d)} · atrasada`):pill("pz",fmt(d));
-     const st=ed?sel("status",i,["A fazer","Em andamento","Aprovação","Aguardando","Entregue"],r[4]||"A fazer"):pill(sk(done?"Feito":r[4]),done?"Feito":r[4]);
-     return `<tr class="${done?"done":""} ${lt?"late":""} ${hj?"today":""}"><td class="c" data-l="Feito">${feito}</td><td class="main" data-l="Demanda"><button type="button" class="dem-b" data-ver="${i}">${esc(r[1])}</button></td><td data-l="Prioridade">${pri}</td><td class="date" data-l="Prazo">${prazo}</td><td data-l="Status">${st}</td><td class="note" data-l="Observações">${esc(r[6])}</td>${gestor?`<td class="ac">${lapis}</td>`:""}</tr>`}).join(""))},
+     const st=ed?sel("status",i,["A fazer","Em andamento","Aprovação","Aguardando","Entregue"],pv.status||r[4]||"A fazer"):pill(sk(done?"Feito":r[4]),done?"Feito":r[4]);
+     return `<tr class="${done?"done":""} ${lt?"late":""} ${hj?"today":""}"><td class="c" data-l="Feito">${feito}</td><td class="main" data-l="Demanda"><button type="button" class="dem-b" data-ver="${i}">${esc(r[1])}</button></td><td data-l="Prioridade">${pri}</td><td class="date" data-l="Prazo">${prazo}</td><td data-l="Status">${st}</td><td class="note" data-l="Observações">${esc(r[6])}</td>${gestor?`<td class="ac">${lapis}</td>`:""}</tr>`}))},
  digital(){return barra("Digital")+`<p class="lead">Tarefas recorrentes de RD Station, Meta Ads e canais digitais.</p>`+
    card(["Feito","Tarefa","Frequência","Quando","Observações"],D.digital.map(r=>`<tr class="${r[0]?"done":""}"><td class="c" data-l="Feito">${box(r[0])}</td><td class="main" data-l="Tarefa">${esc(r[1])}</td><td data-l="Frequência"><span class="tag">${esc(r[2])}</span></td><td data-l="Quando">${esc(r[3])}</td><td class="note" data-l="Observações">${esc(r[4])}</td></tr>`).join(""))},
  site(){let g="";return barra("Rotina mensal do site")+`<p class="lead">Até dia 20 a Talita decide · entre dia 20 e dia 1 o Rodrigo produz · dia 1 o Rodrigo publica.</p>`+
@@ -561,11 +578,15 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&document.body.class
 document.getElementById("view").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   if(b.hasAttribute("data-nova-demanda"))Calendario.novaDemanda();else if(b.dataset.sol)Calendario.verSolicitacao(b.dataset.sol);
   else if(b.dataset.aceitar)Calendario.aceitarDemanda(b.dataset.aceitar);else if(b.dataset.recusar)Calendario.recusarDemanda(b.dataset.recusar);
-  else if(b.dataset.lapis){const r=LINHAS[+b.dataset.lapis],k=chaveDem(r),i=b.dataset.lapis;EDITANDO.has(k)?EDITANDO.delete(k):EDITANDO.add(k);show("demandas");
-    const f=document.querySelector(`[data-lapis="${i}"]`);if(f)f.focus()}
+  else if(b.dataset.lapis){const r=LINHAS[+b.dataset.lapis],k=chaveDem(r);
+    if(!EDITANDO.has(k)){EDITANDO.add(k);show("demandas");const f=document.querySelector(`[data-lapis="${b.dataset.lapis}"]`);if(f)f.focus();return}
+    // OK: grava o que mudou e só então a linha vai para o lugar (e o dia) dela
+    const pv=PEND.get(k)||{},atual={prioridade:r[2]||"",prazo:(r[3]||"").slice(0,10),status:r[4]||"A fazer"};
+    EDITANDO.delete(k);PEND.delete(k);b.disabled=true;
+    (async()=>{for(const c of ["prioridade","status","prazo"])if(pv[c]&&pv[c]!==atual[c])await Calendario.editaCampo(r,c,pv[c]);show("demandas")})()}
   else if(b.dataset.ver)Calendario.verDemanda(LINHAS[+b.dataset.ver]);else if(b.dataset.acoes)Calendario.acoesDemanda(LINHAS[+b.dataset.acoes])});
 document.getElementById("view").addEventListener("change",e=>{const c=e.target.closest("[data-ed]");if(!c||!c.value)return;
-  const r=LINHAS[+c.dataset.i];if(r)Calendario.editaCampo(r,c.dataset.ed,c.value)});
+  const r=LINHAS[+c.dataset.i];if(r){const k=chaveDem(r);PEND.set(k,Object.assign(PEND.get(k)||{},{[c.dataset.ed]:c.value}))}});
 Calendario.onUpdate=()=>{const u=Calendario.store.user;
   if(!u||!u.permitido){if(D)fechaAgenda();abreAgenda();return}
   if(!D){abreAgenda();return}
