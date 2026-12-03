@@ -102,6 +102,9 @@
         // edições das demandas ainda não aplicadas na planilha (o site mostra por cima)
         const ed = await this.client.from("edicoes_demandas").select("*").eq("aplicada", false).order("criado_em", { ascending: true });
         this.edicoes = ed.error ? [] : ed.data || [];
+        // agenda junto com as edições: a edição aplicada sai de cima e a planilha nova já está aqui
+        const ag = await this.client.from("agenda_dados").select("dados").eq("id", 1).maybeSingle();
+        if (!ag.error && ag.data && ag.data.dados) this.agenda = ag.data.dados;
         const vi = await this.client.from("vinculos_demandas").select("*");
         this.vinculos = vi.error ? [] : vi.data || [];
         const ax = await this.client.from("anexos").select("*").order("criado_em", { ascending: true });
@@ -1135,11 +1138,11 @@
 
   const api = {
     onUpdate: null,
-    init(posts, anivs, empresa) {
+    init(posts, anivs, empresa, manterMes) {
       Cal.posts = Array.isArray(posts) ? posts.filter(p => p && p.data && p.id) : [];
       Cal.anivs = Array.isArray(anivs) ? anivs.filter(a => a && a.nome && /^\d\d-\d\d$/.test(a.dia)) : [];
       Cal.empresa = Array.isArray(empresa) ? empresa.filter(a => a && a.nome && /^\d{4}-\d\d-\d\d$/.test(a.entrada)) : [];
-      Cal.mes = clampMes(hojeSP().slice(0, 7));
+      if (!manterMes) Cal.mes = clampMes(hojeSP().slice(0, 7));
     },
     start() {
       const authEl = document.getElementById("auth");

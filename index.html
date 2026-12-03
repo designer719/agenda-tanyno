@@ -548,6 +548,7 @@ document.getElementById("porta").addEventListener("submit",async e=>{e.preventDe
   catch(err){msg.textContent=err.message||String(err);f.senha.value="";b.disabled=false;f.senha.focus()}});
 document.getElementById("porta").addEventListener("click",e=>{if(e.target.closest("[data-porta-sair]"))Calendario.sair()});
 let abrindo=false;
+function mostraUpd(){const [dt,tm]=D.atualizado.split("T");document.getElementById("upd").textContent=`Atualizado ${fmt(dt)} às ${tm}`}
 async function abreAgenda(){const st=Calendario.store;
   if(st.mode==="off")return porta("fora");
   if(!st.user)return porta("entrar");
@@ -555,7 +556,7 @@ async function abreAgenda(){const st=Calendario.store;
   if(D)return porta(null);
   if(abrindo)return;abrindo=true;
   try{const d=await Calendario.carregaAgenda();D=d;Calendario.init(d.instagram||[],d.aniversarios||[],d.empresa||[]);
-    const [dt,tm]=d.atualizado.split("T");document.getElementById("upd").textContent=`Atualizado ${fmt(dt)} às ${tm}`;
+    mostraUpd();
     porta(null);let h=HASH0;if(!R[h]&&h!=="calendario")h="calendario";CUR=h;renderTabs();show(h)}
   catch(e){console.error(e);porta("fora")}
   finally{abrindo=false}}
@@ -590,6 +591,8 @@ document.getElementById("view").addEventListener("change",e=>{const c=e.target.c
 Calendario.onUpdate=()=>{const u=Calendario.store.user;
   if(!u||!u.permitido){if(D)fechaAgenda();abreAgenda();return}
   if(!D){abreAgenda();return}
+  const ag=Calendario.store.agenda;   // aba aberta há tempo: troca pela agenda que a rotina gravou depois
+  if(ag&&ag.atualizado&&ag.atualizado!==D.atualizado){D=ag;Calendario.init(D.instagram||[],D.aniversarios||[],D.empresa||[],true);mostraUpd()}
   renderTabs();if(CUR==="demandas"||CUR==="concluidos")show(CUR)};
 Calendario.start().then(()=>{if(LOGIN_NA_URL()){try{history.replaceState(null,"",location.pathname+location.search+"#calendario")}catch(e){}}abreAgenda()});
 </script>
